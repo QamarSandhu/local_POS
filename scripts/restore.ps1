@@ -22,7 +22,7 @@ if (-not $BackupFile) {
     $availableBackups = Get-ChildItem -Path $BackupsDir -Filter "*.zip" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
 
     if ($availableBackups) {
-        Write-Host "Available Backups in $BackupsDir:" -ForegroundColor Yellow
+        Write-Host "Available Backups in ${BackupsDir}:" -ForegroundColor Yellow
         for ($i = 0; $i -lt $availableBackups.Count; $i++) {
             Write-Host "  [$($i+1)] $($availableBackups[$i].Name) ($([math]::Round($availableBackups[$i].Length / 1MB, 2)) MB)" -ForegroundColor White
         }
@@ -106,7 +106,7 @@ if (Test-Path $sqlFile) {
         $env:PGPASSWORD = $dbPassword
         try {
             & "$psqlPath" -h $dbHost -p $dbPort -U $dbUser -d $dbName -f "$sqlFile" >$null 2>&1
-            Write-Host "  ✓ Database restored successfully." -ForegroundColor Green
+            Write-Host "  [OK] Database restored successfully." -ForegroundColor Green
         } catch {
             Write-Host "  [!] Database restore encountered warnings or errors: $_" -ForegroundColor Yellow
         } finally {
@@ -116,7 +116,7 @@ if (Test-Path $sqlFile) {
         Write-Host "  [!] psql.exe not found on host. Attempting Docker fallback..." -ForegroundColor Yellow
         try {
             Get-Content $sqlFile | docker exec -i helsinki-worker-db-1 psql -U $dbUser -d $dbName
-            Write-Host "  ✓ Database restored via Docker PostgreSQL." -ForegroundColor Green
+            Write-Host "  [OK] Database restored via Docker PostgreSQL." -ForegroundColor Green
         } catch {
             Write-Host "  [!] Could not restore database automatically." -ForegroundColor Red
         }
@@ -135,7 +135,7 @@ if (Test-Path $extractedUploads) {
         New-Item -ItemType Directory -Path $targetUploads -Force | Out-Null
     }
     Copy-Item -Path "$extractedUploads\*" -Destination $targetUploads -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Host "  ✓ Uploaded media restored to $targetUploads." -ForegroundColor Green
+    Write-Host "  [OK] Uploaded media restored to $targetUploads." -ForegroundColor Green
 }
 
 # Clean up temp extract
@@ -146,5 +146,5 @@ Write-Host "`nRestarting POS services..." -ForegroundColor White
 & (Join-Path $ScriptDir "start.ps1")
 
 Write-Host "======================================================================" -ForegroundColor Cyan
-Write-Host "✓ System Restoration Completed Successfully!" -ForegroundColor Green
+Write-Host "[OK] System Restoration Completed Successfully!" -ForegroundColor Green
 Write-Host "======================================================================`n" -ForegroundColor Cyan

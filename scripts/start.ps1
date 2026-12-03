@@ -38,7 +38,7 @@ if ($apiPortInUse) {
     if ($apiProcess.HasExited) {
         Write-Host "  [!] API Backend failed to start. Check $apiErrLog for details." -ForegroundColor Red
     } else {
-        Write-Host "  ✓ API Backend started successfully (PID: $($apiProcess.Id))" -ForegroundColor Green
+        Write-Host "  [OK] API Backend started successfully (PID: $($apiProcess.Id))" -ForegroundColor Green
     }
 }
 
@@ -68,7 +68,7 @@ if ($webPortInUse) {
     if ($webProcess.HasExited) {
         Write-Host "  [!] Frontend Web failed to start. Check $webErrLog for details." -ForegroundColor Red
     } else {
-        Write-Host "  ✓ Frontend Web started successfully (PID: $($webProcess.Id))" -ForegroundColor Green
+        Write-Host "  [OK] Frontend Web started successfully (PID: $($webProcess.Id))" -ForegroundColor Green
     }
 }
 
@@ -77,14 +77,14 @@ Start-Sleep -Seconds 2
 Write-Host "`nVerifying POS Services..." -ForegroundColor White
 try {
     $apiCheck = Invoke-RestMethod -Uri "http://127.0.0.1:3001" -TimeoutSec 3 -ErrorAction SilentlyContinue
-    Write-Host "  ✓ Backend API Health:   ONLINE (http://localhost:3001)" -ForegroundColor Green
+    Write-Host "  [OK] Backend API Health:   ONLINE (http://localhost:3001)" -ForegroundColor Green
 } catch {
     Write-Host "  [!] Backend API Health: STARTING / PENDING" -ForegroundColor Yellow
 }
 
 try {
     $webCheck = Invoke-WebRequest -Uri "http://localhost:3000" -UseBasicParsing -TimeoutSec 3 -ErrorAction SilentlyContinue
-    Write-Host "  ✓ Frontend Web Health:  ONLINE (http://localhost:3000)" -ForegroundColor Green
+    Write-Host "  [OK] Frontend Web Health:  ONLINE (http://localhost:3000)" -ForegroundColor Green
 } catch {
     Write-Host "  [!] Frontend Web Health: STARTING / PENDING" -ForegroundColor Yellow
 }

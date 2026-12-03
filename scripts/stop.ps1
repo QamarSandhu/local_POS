@@ -20,10 +20,10 @@ foreach ($port in @(3001, 3000)) {
                     Write-Host "  -> Stopping process on port $port (PID: $procId - $($proc.ProcessName))..." -ForegroundColor Yellow
                     Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
                     $stoppedCount++
-                    Write-Host "  ✓ Process $procId terminated." -ForegroundColor Green
+                    Write-Host "  [OK] Process $procId terminated." -ForegroundColor Green
                 }
             } catch {
-                Write-Host "  [!] Could not terminate PID $procId: $_" -ForegroundColor Red
+                Write-Host "  [!] Could not terminate PID ${procId}: $_" -ForegroundColor Red
             }
         }
     } else {
@@ -33,7 +33,7 @@ foreach ($port in @(3001, 3000)) {
 
 Write-Host "`n======================================================================" -ForegroundColor Cyan
 if ($stoppedCount -gt 0) {
-    Write-Host "✓ All Let's Buy It POS services stopped successfully." -ForegroundColor Green
+    Write-Host "[OK] All Let's Buy It POS services stopped successfully." -ForegroundColor Green
 } else {
     Write-Host "All Let's Buy It services were already stopped." -ForegroundColor Yellow
 }

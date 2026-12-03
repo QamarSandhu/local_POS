@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Let's Buy It - Windows Automated Fresh Installation Script (install.ps1)
 # Fully automated setup for Windows 10, Windows 11, and Windows Server (64-bit)
 # ==============================================================================
@@ -26,7 +26,7 @@ Write-Host "[1/8] Performing System Requirements & Environment Check..." -Foregr
 
 # Check OS Version
 $osInfo = Get-CimInstance Win32_OperatingSystem
-Write-Host "  ✓ Operating System: $($osInfo.Caption) ($($osInfo.OSArchitecture))" -ForegroundColor Green
+Write-Host "  [OK] Operating System: $($osInfo.Caption) ($($osInfo.OSArchitecture))" -ForegroundColor Green
 
 # Check Free Disk Space (Minimum 5 GB)
 $driveLetter = $InstallDir.Substring(0, 1)
@@ -37,7 +37,7 @@ if ($disk) {
         Write-Host "  [ERROR] Insufficient disk space on drive $driveLetter. Minimum 5 GB free space required ($freeGb GB available)." -ForegroundColor Red
         exit 1
     }
-    Write-Host "  ✓ Disk Space:       $freeGb GB free on drive $driveLetter" -ForegroundColor Green
+    Write-Host "  [OK] Disk Space:       $freeGb GB free on drive $driveLetter" -ForegroundColor Green
 }
 
 # Check Port Availability
@@ -76,7 +76,7 @@ if ($gitCmd) {
 
 if ($gitExePath) {
     $gitVer = & "$gitExePath" --version 2>$null
-    Write-Host "  ✓ Git detected: $gitVer" -ForegroundColor Green
+    Write-Host "  [OK] Git detected: $gitVer" -ForegroundColor Green
 } else {
     Write-Host "  -> Git not found. Installing Git for Windows..." -ForegroundColor Yellow
     $gitInstalled = $false
@@ -92,7 +92,7 @@ if ($gitExePath) {
                 }
                 if (Get-Command "git.exe" -ErrorAction SilentlyContinue) {
                     $gitInstalled = $true
-                    Write-Host "  ✓ Git installed successfully via winget: $(& git --version)" -ForegroundColor Green
+                    Write-Host "  [OK] Git installed successfully via winget: $(& git --version)" -ForegroundColor Green
                 }
             }
         } catch {
@@ -113,7 +113,7 @@ if ($gitExePath) {
             $env:Path = "C:\Program Files\Git\cmd;$env:Path"
         }
         if ((Get-Command "git.exe" -ErrorAction SilentlyContinue) -or ($proc.ExitCode -eq 0)) {
-            Write-Host "  ✓ Git installed successfully: $(& git --version)" -ForegroundColor Green
+            Write-Host "  [OK] Git installed successfully: $(& git --version)" -ForegroundColor Green
         } else {
             Write-Host "  [ERROR] Failed to install Git automatically. Please install Git manually from https://git-scm.com/download/win" -ForegroundColor Red
             exit 1
@@ -131,7 +131,7 @@ if ($nodeCmd) {
         $nodeVer = & node -v
         $nodeMajor = [int]($nodeVer.TrimStart('v').Split('.')[0])
         if ($nodeMajor -ge 20) {
-            Write-Host "  ✓ Compatible Node.js detected: $nodeVer" -ForegroundColor Green
+            Write-Host "  [OK] Compatible Node.js detected: $nodeVer" -ForegroundColor Green
             $nodeInstalled = $true
         } else {
             Write-Host "  [!] Node.js version $nodeVer is outdated (>= v20 required)." -ForegroundColor Yellow
@@ -146,9 +146,13 @@ if (-not $nodeInstalled) {
         try {
             Write-Host "  -> Running winget install OpenJS.NodeJS.LTS..." -ForegroundColor White
             & winget install OpenJS.NodeJS.LTS --silent --accept-package-agreements --accept-source-agreements
-            $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
-            $nodeInstalled = $true
-            Write-Host "  ✓ Node.js LTS installed successfully via winget." -ForegroundColor Green
+            if ($LASTEXITCODE -eq 0) {
+                $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+                if (Get-Command "node.exe" -ErrorAction SilentlyContinue) {
+                    $nodeInstalled = $true
+                    Write-Host "  [OK] Node.js LTS installed successfully via winget." -ForegroundColor Green
+                }
+            }
         } catch {
             Write-Host "  [!] Winget install failed, falling back to direct MSI download..." -ForegroundColor Yellow
         }
@@ -163,7 +167,7 @@ if (-not $nodeInstalled) {
         Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msiPath`" /qn /norestart"
         $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
         Remove-Item -Force $msiPath -ErrorAction SilentlyContinue
-        Write-Host "  ✓ Node.js LTS installed successfully." -ForegroundColor Green
+        Write-Host "  [OK] Node.js LTS installed successfully." -ForegroundColor Green
     }
 }
 
@@ -179,16 +183,18 @@ $psqlPath = if ($psqlCmd) { $psqlCmd.Source } else {
 }
 
 if ($pgService -or $pgPortOpen -or $psqlPath) {
-    Write-Host "  ✓ PostgreSQL instance detected on host (Port 5432 active)." -ForegroundColor Green
+    Write-Host "  [OK] PostgreSQL instance detected on host (Port 5432 active)." -ForegroundColor Green
 } elseif ($dockerCmd) {
-    Write-Host "  ✓ Docker detected. Checking for PostgreSQL container..." -ForegroundColor Green
+    Write-Host "  [OK] Docker detected. Checking for PostgreSQL container..." -ForegroundColor Green
 } else {
     Write-Host "  -> PostgreSQL not detected. Installing PostgreSQL via winget..." -ForegroundColor Yellow
     $wingetCmd = Get-Command "winget.exe" -ErrorAction SilentlyContinue
     if ($wingetCmd) {
         try {
             & winget install PostgreSQL.PostgreSQL --silent --accept-package-agreements --accept-source-agreements
-            Write-Host "  ✓ PostgreSQL installation initiated via winget." -ForegroundColor Green
+            $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+            $psqlPath = (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
+            Write-Host "  [OK] PostgreSQL installation initiated via winget." -ForegroundColor Green
         } catch {
             Write-Host "  [NOTICE] Please ensure PostgreSQL 14+ is installed and running on port 5432." -ForegroundColor Yellow
         }
@@ -232,19 +238,19 @@ GRANT ALL PRIVILEGES ON DATABASE $dbName TO $dbUser;
 "@
 
 $sqlFile = Join-Path $env:TEMP "setup_pos_db.sql"
-$setupSql | Set-Content $sqlFile -Encoding UTF8
+$setupSql | Set-Content $sqlFile -Encoding Ascii
 
 if ($psqlPath) {
     try {
         & "$psqlPath" -h 127.0.0.1 -p 5432 -U postgres -f "$sqlFile" >$null 2>&1
-        Write-Host "  ✓ Dedicated database '$dbName' and user '$dbUser' provisioned." -ForegroundColor Green
+        Write-Host "  [OK] Dedicated database '$dbName' and user '$dbUser' provisioned." -ForegroundColor Green
     } catch {
         Write-Host "  [i] Note: Default postgres user may require password. User/DB should exist." -ForegroundColor Yellow
     }
 } elseif ($dockerCmd) {
     try {
         Get-Content $sqlFile | docker exec -i helsinki-worker-db-1 psql -U letsbuyit -d postgres >$null 2>&1
-        Write-Host "  ✓ Database setup executed via Docker PostgreSQL container." -ForegroundColor Green
+        Write-Host "  [OK] Database setup executed via Docker PostgreSQL container." -ForegroundColor Green
     } catch {}
 }
 Remove-Item -Force $sqlFile -ErrorAction SilentlyContinue
@@ -256,7 +262,7 @@ if (-not (Test-Path $configDir)) {
     New-Item -ItemType Directory -Path $configDir -Force | Out-Null
 }
 
-$localStoragePath = Join-Path $InstallDir "storage\uploads" -replace '\\','/'
+$localStoragePath = (Join-Path $InstallDir "storage\uploads") -replace '\\','/'
 
 $envContent = @"
 # ==============================================================
@@ -301,9 +307,9 @@ LICENSE_PUBLIC_KEY=MCowBQYDK2VwAyEAPjb2nTgSU0g8/mouPBSpxNpyCBy1u1sw2hnM90KebnM=
 # Write to both root .env and config/.env
 $rootEnv = Join-Path $InstallDir ".env"
 $configEnv = Join-Path $configDir ".env"
-$envContent | Set-Content $rootEnv -Encoding UTF8
-$envContent | Set-Content $configEnv -Encoding UTF8
-Write-Host "  ✓ Generated secure .env configuration." -ForegroundColor Green
+$envContent | Set-Content $rootEnv -Encoding Ascii
+$envContent | Set-Content $configEnv -Encoding Ascii
+Write-Host "  [OK] Generated secure .env configuration." -ForegroundColor Green
 
 # Ensure persistent directories
 foreach ($subDir in @("storage\uploads\products", "storage\uploads\logos", "storage\uploads\banners", "backups", "logs")) {
@@ -312,7 +318,7 @@ foreach ($subDir in @("storage\uploads\products", "storage\uploads\logos", "stor
         New-Item -ItemType Directory -Path $fullPath -Force | Out-Null
     }
 }
-Write-Host "  ✓ Local storage directories initialized." -ForegroundColor Green
+Write-Host "  [OK] Local storage directories initialized." -ForegroundColor Green
 
 # 8. Apply Database Migrations and Production Seed
 Write-Host "`n[7/8] Initializing Database Schema & Production Seed..." -ForegroundColor White
@@ -325,13 +331,13 @@ try {
     if (Test-Path "api\dist\migrate.js") {
         Write-Host "  -> Running database migrations..." -ForegroundColor White
         node "api/dist/migrate.js"
-        Write-Host "  ✓ Database migrations applied." -ForegroundColor Green
+        Write-Host "  [OK] Database migrations applied." -ForegroundColor Green
     }
 
     if (Test-Path "api\dist\seed-production.js") {
         Write-Host "  -> Bootstrapping production roles & verticals..." -ForegroundColor White
         node "api/dist/seed-production.js"
-        Write-Host "  ✓ Production seed data initialized." -ForegroundColor Green
+        Write-Host "  [OK] Production seed data initialized." -ForegroundColor Green
     }
     Pop-Location
 } catch {
@@ -357,7 +363,7 @@ try {
     $shortcut.WorkingDirectory = $InstallDir
     $shortcut.Description = "Launch Let's Buy It Universal POS & Commerce"
     $shortcut.Save()
-    Write-Host "  ✓ Created Desktop shortcut: Let's Buy It POS" -ForegroundColor Green
+    Write-Host "  [OK] Created Desktop shortcut: Let's Buy It POS" -ForegroundColor Green
 
     # Startup Folder (Auto-launch on Windows Boot/Logon)
     $startupPath = [System.Environment]::GetFolderPath("Startup")
@@ -367,7 +373,7 @@ try {
     $sc.WorkingDirectory = $InstallDir
     $sc.Description = "Auto-start Let's Buy It POS on Windows Login"
     $sc.Save()
-    Write-Host "  ✓ Configured auto-startup on Windows login." -ForegroundColor Green
+    Write-Host "  [OK] Configured auto-startup on Windows login." -ForegroundColor Green
 } catch {
     Write-Host "  [i] Note: Could not create desktop shortcut: $_" -ForegroundColor Yellow
 }
@@ -378,7 +384,7 @@ try {
     $trigger = New-ScheduledTaskTrigger -Daily -At "02:00"
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName "LetsBuyIt-Daily-Backup" -Action $action -Trigger $trigger -Settings $settings -Description "Daily PostgreSQL & uploads backup for Let's Buy It POS" -User "SYSTEM" -Force >$null 2>&1
-    Write-Host "  ✓ Scheduled daily automated backup at 02:00 AM (Task Scheduler)." -ForegroundColor Green
+    Write-Host "  [OK] Scheduled daily automated backup at 02:00 AM (Task Scheduler)." -ForegroundColor Green
 } catch {
     Write-Host "  [i] Note: Scheduled task creation requires system admin permissions." -ForegroundColor Yellow
 }

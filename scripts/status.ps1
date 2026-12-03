@@ -12,7 +12,7 @@ $apiConn = Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction Silen
 if ($apiConn) {
     $proc = Get-Process -Id $apiConn.OwningProcess[0] -ErrorAction SilentlyContinue
     $memMb = [math]::Round($proc.WorkingSet64 / 1MB, 1)
-    Write-Host "  ● Backend API (Port 3001):   RUNNING" -ForegroundColor Green
+    Write-Host "  [ON]  Backend API (Port 3001):   RUNNING" -ForegroundColor Green
     Write-Host "    - PID:            $($proc.Id)" -ForegroundColor Gray
     Write-Host "    - Memory:         $memMb MB" -ForegroundColor Gray
     Write-Host "    - Process:        $($proc.ProcessName)" -ForegroundColor Gray
@@ -23,7 +23,7 @@ if ($apiConn) {
         Write-Host "    - Health Check:   WARNING ($($_.Exception.Message))" -ForegroundColor Yellow
     }
 } else {
-    Write-Host "  ○ Backend API (Port 3001):   STOPPED" -ForegroundColor Red
+    Write-Host "  [OFF] Backend API (Port 3001):   STOPPED" -ForegroundColor Red
 }
 
 Write-Host ""
@@ -33,7 +33,7 @@ $webConn = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction Silen
 if ($webConn) {
     $proc = Get-Process -Id $webConn.OwningProcess[0] -ErrorAction SilentlyContinue
     $memMb = [math]::Round($proc.WorkingSet64 / 1MB, 1)
-    Write-Host "  ● Frontend Web (Port 3000):  RUNNING" -ForegroundColor Green
+    Write-Host "  [ON]  Frontend Web (Port 3000):  RUNNING" -ForegroundColor Green
     Write-Host "    - PID:            $($proc.Id)" -ForegroundColor Gray
     Write-Host "    - Memory:         $memMb MB" -ForegroundColor Gray
     Write-Host "    - Process:        $($proc.ProcessName)" -ForegroundColor Gray
@@ -44,7 +44,7 @@ if ($webConn) {
         Write-Host "    - Health Check:   WARNING ($($_.Exception.Message))" -ForegroundColor Yellow
     }
 } else {
-    Write-Host "  ○ Frontend Web (Port 3000):  STOPPED" -ForegroundColor Red
+    Write-Host "  [OFF] Frontend Web (Port 3000):  STOPPED" -ForegroundColor Red
 }
 
 Write-Host "`n======================================================================" -ForegroundColor Cyan

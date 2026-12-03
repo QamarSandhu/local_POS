@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Let's Buy It - Automated Windows Update Script (update.ps1)
 # Atomic updates with automatic pre-update backup and rollback on failure.
 # ==============================================================================
@@ -69,7 +69,7 @@ try {
         git fetch origin main --tags
         git reset --hard origin/main
         Pop-Location
-        Write-Host "  ✓ Latest artifacts pulled." -ForegroundColor Green
+        Write-Host "  [OK] Latest artifacts pulled." -ForegroundColor Green
     } else {
         Write-Host "  [i] Not a Git clone. Assuming updated artifacts exist in directory." -ForegroundColor Yellow
     }
@@ -91,7 +91,7 @@ try {
             Push-Location $InstallDir
             node "api/dist/migrate.js"
             Pop-Location
-            Write-Host "  ✓ Database migrations executed." -ForegroundColor Green
+            Write-Host "  [OK] Database migrations executed." -ForegroundColor Green
         } finally {
             $env:DEPLOYMENT_MODE = $oldMode
         }
@@ -126,7 +126,7 @@ try {
     Remove-Item -Recurse -Force $rollbackDir -ErrorAction SilentlyContinue
 
     Write-Host "`n======================================================================" -ForegroundColor Cyan
-    Write-Host "✓ Let's Buy It Successfully Updated to v${newVer}!" -ForegroundColor Green
+    Write-Host "[OK] Let's Buy It Successfully Updated to v${newVer}!" -ForegroundColor Green
     Write-Host "======================================================================`n" -ForegroundColor Cyan
     Write-Host "Frontend:  http://localhost:3000" -ForegroundColor White
     Write-Host "Backend:   http://localhost:3001" -ForegroundColor White

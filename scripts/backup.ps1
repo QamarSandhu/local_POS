@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Let's Buy It - Windows Backup Manager (backup.ps1)
 # Creates a unified compressed archive of PostgreSQL DB + Uploaded store images
 # ==============================================================================
@@ -83,7 +83,7 @@ if ($pgDumpPath) {
     $env:PGPASSWORD = $dbPassword
     try {
         & "$pgDumpPath" -h $dbHost -p $dbPort -U $dbUser -d $dbName --no-owner --clean --if-exists -f "$SqlDumpFile"
-        Write-Host "  ✓ Database dump created using native pg_dump." -ForegroundColor Green
+        Write-Host "  [OK] Database dump created using native pg_dump." -ForegroundColor Green
     } catch {
         Write-Host "  [!] pg_dump failed: $_" -ForegroundColor Yellow
     } finally {
@@ -96,7 +96,7 @@ if ($pgDumpPath) {
         try {
             $dockerOutput = & docker exec helsinki-worker-db-1 pg_dump -U $dbUser -d $dbName --clean --if-exists
             $dockerOutput | Set-Content $SqlDumpFile
-            Write-Host "  ✓ Database dump created using Docker PostgreSQL container." -ForegroundColor Green
+            Write-Host "  [OK] Database dump created using Docker PostgreSQL container." -ForegroundColor Green
         } catch {
             Write-Host "  [!] Docker dump failed: $_" -ForegroundColor Yellow
         }
@@ -114,7 +114,7 @@ New-Item -ItemType Directory -Path $StageUploads -Force | Out-Null
 if (Test-Path $UploadsDir) {
     Write-Host "  -> Archiving persistent store uploads..." -ForegroundColor White
     Copy-Item -Path "$UploadsDir\*" -Destination $StageUploads -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Host "  ✓ Uploads captured." -ForegroundColor Green
+    Write-Host "  [OK] Uploads captured." -ForegroundColor Green
 }
 
 # 7. Create Manifest Metadata
@@ -135,7 +135,7 @@ $manifest = @{
     platform = "windows"
 } | ConvertTo-Json
 
-$manifest | Set-Content (Join-Path $TempStage "manifest.json")
+$manifest | Set-Content (Join-Path $TempStage "manifest.json") -Encoding Ascii
 
 # 8. Compress Staging to Archive
 Write-Host "  -> Compressing backup archive..." -ForegroundColor White
@@ -165,7 +165,7 @@ if ($existingBackups.Count -gt 10) {
 $archiveSize = [math]::Round((Get-Item $ArchivePath).Length / 1MB, 2)
 
 Write-Host "`n======================================================================" -ForegroundColor Cyan
-Write-Host "✓ Backup Created Successfully!" -ForegroundColor Green
+Write-Host "[OK] Backup Created Successfully!" -ForegroundColor Green
 Write-Host "Archive:  $ArchivePath ($archiveSize MB)" -ForegroundColor Yellow
 Write-Host "Contents: PostgreSQL DB + Store Images + Version Metadata" -ForegroundColor White
 Write-Host "======================================================================`n" -ForegroundColor Cyan
