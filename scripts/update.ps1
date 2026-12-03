@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Let's Buy It - Automated Windows Update Script (update.ps1)
 # Atomic updates with automatic pre-update backup and rollback on failure.
 # ==============================================================================
@@ -80,8 +80,26 @@ try {
         if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
     }
 
-    # 4. Apply Database Migrations
-    Write-Host "`n[4/5] Applying Database Migrations..." -ForegroundColor White
+    # 4. Install API Production Dependencies & Apply Database Migrations
+    Write-Host "`n[4/5] Updating API Dependencies & Applying Database Migrations..." -ForegroundColor White
+    $apiDir = Join-Path $InstallDir "api"
+    if (Test-Path (Join-Path $apiDir "package.json")) {
+        Write-Host "  -> Syncing API production dependencies..." -ForegroundColor White
+        Push-Location $apiDir
+        $prevErr = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & cmd /c "npm install --omit=dev --no-audit --no-fund --silent"
+            if ($LASTEXITCODE -ne 0) {
+                throw "npm install failed with exit code $LASTEXITCODE"
+            }
+            Write-Host "  [OK] API dependencies synced." -ForegroundColor Green
+        } finally {
+            $ErrorActionPreference = $prevErr
+            Pop-Location
+        }
+    }
+
     $migrateJs = Join-Path $InstallDir "api\dist\migrate.js"
     if (Test-Path $migrateJs) {
         $oldMode = $env:DEPLOYMENT_MODE
@@ -90,9 +108,9 @@ try {
         try {
             Push-Location $InstallDir
             node "api/dist/migrate.js"
-            Pop-Location
             Write-Host "  [OK] Database migrations executed." -ForegroundColor Green
         } finally {
+            Pop-Location
             $env:DEPLOYMENT_MODE = $oldMode
         }
     } else {

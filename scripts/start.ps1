@@ -17,6 +17,24 @@ Write-Host "====================================================================
 Write-Host "          Let's Buy It - Starting POS Services (Windows)              " -ForegroundColor Cyan
 Write-Host "======================================================================`n" -ForegroundColor Cyan
 
+# 0. Ensure API Production Dependencies Exist
+$apiNodeModules = Join-Path $InstallDir "api\node_modules"
+if (-not (Test-Path $apiNodeModules)) {
+    $apiDir = Join-Path $InstallDir "api"
+    if (Test-Path (Join-Path $apiDir "package.json")) {
+        Write-Host "  -> Installing missing API production dependencies..." -ForegroundColor Yellow
+        Push-Location $apiDir
+        $prevErr = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & cmd /c "npm install --omit=dev --no-audit --no-fund --silent"
+        } finally {
+            $ErrorActionPreference = $prevErr
+            Pop-Location
+        }
+    }
+}
+
 # 1. Start NestJS Backend API (Port 3001)
 $apiPortInUse = Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue
 if ($apiPortInUse) {
@@ -56,13 +74,22 @@ if ($webPortInUse) {
         $webScript = Join-Path $InstallDir "web\server.js"
     }
 
-    $webProcess = Start-Process -FilePath "node" `
-        -ArgumentList "$webScript" `
-        -WorkingDirectory $InstallDir `
-        -WindowStyle Hidden `
-        -RedirectStandardOutput $webLog `
-        -RedirectStandardError $webErrLog `
-        -PassThru
+    $oldWebPort = $env:PORT
+    $oldWebHost = $env:HOSTNAME
+    $env:PORT = "3000"
+    $env:HOSTNAME = "0.0.0.0"
+    try {
+        $webProcess = Start-Process -FilePath "node" `
+            -ArgumentList "`"$webScript`"" `
+            -WorkingDirectory $InstallDir `
+            -WindowStyle Hidden `
+            -RedirectStandardOutput $webLog `
+            -RedirectStandardError $webErrLog `
+            -PassThru
+    } finally {
+        $env:PORT = $oldWebPort
+        $env:HOSTNAME = $oldWebHost
+    }
 
     Start-Sleep -Seconds 2
     if ($webProcess.HasExited) {

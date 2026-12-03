@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Let's Buy It - Windows Automated Fresh Installation Script (install.ps1)
 # Fully automated setup for Windows 10, Windows 11, and Windows Server (64-bit)
 # ==============================================================================
@@ -320,28 +320,49 @@ foreach ($subDir in @("storage\uploads\products", "storage\uploads\logos", "stor
 }
 Write-Host "  [OK] Local storage directories initialized." -ForegroundColor Green
 
-# 8. Apply Database Migrations and Production Seed
-Write-Host "`n[7/8] Initializing Database Schema & Production Seed..." -ForegroundColor White
+# 8. Install Production API Dependencies, Apply Database Migrations and Production Seed
+Write-Host "`n[7/8] Installing API Runtime Dependencies & Initializing Database..." -ForegroundColor White
 $oldMode = $env:DEPLOYMENT_MODE
 $env:DEPLOYMENT_MODE = "self-hosted"
 $env:NODE_ENV = "production"
 
 try {
-    Push-Location $InstallDir
-    if (Test-Path "api\dist\migrate.js") {
-        Write-Host "  -> Running database migrations..." -ForegroundColor White
-        node "api/dist/migrate.js"
-        Write-Host "  [OK] Database migrations applied." -ForegroundColor Green
+    $apiDir = Join-Path $InstallDir "api"
+    if (Test-Path (Join-Path $apiDir "package.json")) {
+        Write-Host "  -> Installing API production runtime dependencies..." -ForegroundColor White
+        Push-Location $apiDir
+        $prevErr = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & cmd /c "npm install --omit=dev --no-audit --no-fund --silent"
+            if ($LASTEXITCODE -ne 0) {
+                throw "npm install failed with exit code $LASTEXITCODE"
+            }
+            Write-Host "  [OK] API production dependencies installed." -ForegroundColor Green
+        } finally {
+            $ErrorActionPreference = $prevErr
+            Pop-Location
+        }
     }
 
-    if (Test-Path "api\dist\seed-production.js") {
-        Write-Host "  -> Bootstrapping production roles & verticals..." -ForegroundColor White
-        node "api/dist/seed-production.js"
-        Write-Host "  [OK] Production seed data initialized." -ForegroundColor Green
+    Push-Location $InstallDir
+    try {
+        if (Test-Path "api\dist\migrate.js") {
+            Write-Host "  -> Running database migrations..." -ForegroundColor White
+            node "api/dist/migrate.js"
+            Write-Host "  [OK] Database migrations applied." -ForegroundColor Green
+        }
+
+        if (Test-Path "api\dist\seed-production.js") {
+            Write-Host "  -> Bootstrapping production roles & verticals..." -ForegroundColor White
+            node "api/dist/seed-production.js"
+            Write-Host "  [OK] Production seed data initialized." -ForegroundColor Green
+        }
+    } finally {
+        Pop-Location
     }
-    Pop-Location
 } catch {
-    Write-Host "  [!] Migration or seed warning: $_" -ForegroundColor Yellow
+    Write-Host "  [!] Dependency, migration, or seed warning: $_" -ForegroundColor Yellow
 } finally {
     $env:DEPLOYMENT_MODE = $oldMode
 }
@@ -389,8 +410,10 @@ try {
     Write-Host "  [i] Note: Scheduled task creation requires system admin permissions." -ForegroundColor Yellow
 }
 
-# 9. Start Application Immediately
+# 10. Start Application Immediately (replacing any existing dev/old processes on 3000/3001)
 Write-Host "`nLaunching POS Services..." -ForegroundColor White
+& (Join-Path $ScriptDir "stop.ps1") >$null 2>&1
+Start-Sleep -Seconds 1
 & (Join-Path $ScriptDir "start.ps1")
 
 $appVer = "1.0.0"
