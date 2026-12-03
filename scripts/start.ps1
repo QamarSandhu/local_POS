@@ -17,7 +17,26 @@ Write-Host "====================================================================
 Write-Host "          Let's Buy It - Starting POS Services (Windows)              " -ForegroundColor Cyan
 Write-Host "======================================================================`n" -ForegroundColor Cyan
 
-# 0. Ensure API Production Dependencies Exist
+# 0. Refresh PATH & Ensure Node.js / PostgreSQL Ready (important during boot auto-start)
+$env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+$nodeCmd = Get-Command "node.exe" -ErrorAction SilentlyContinue
+if (-not $nodeCmd -and (Test-Path "C:\Program Files\nodejs\node.exe")) {
+    $env:Path = "C:\Program Files\nodejs;$env:Path"
+    $nodeCmd = Get-Command "node.exe" -ErrorAction SilentlyContinue
+}
+$nodeExe = if ($nodeCmd) { $nodeCmd.Source } else { "node" }
+
+# Ensure PostgreSQL service is running if installed locally (cold-boot safety)
+$pgSvc = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($pgSvc -and $pgSvc.Status -ne "Running") {
+    try { Start-Service -Name $pgSvc.Name -ErrorAction SilentlyContinue } catch {}
+}
+for ($i = 0; $i -lt 15; $i++) {
+    if (Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue) { break }
+    Start-Sleep -Seconds 1
+}
+
+# Ensure API Production Dependencies Exist
 $apiNodeModules = Join-Path $InstallDir "api\node_modules"
 if (-not (Test-Path $apiNodeModules)) {
     $apiDir = Join-Path $InstallDir "api"
@@ -44,7 +63,7 @@ if ($apiPortInUse) {
     $apiLog = Join-Path $LogsDir "api.log"
     $apiErrLog = Join-Path $LogsDir "api-error.log"
 
-    $apiProcess = Start-Process -FilePath "node" `
+    $apiProcess = Start-Process -FilePath $nodeExe `
         -ArgumentList "api/dist/src/main.js" `
         -WorkingDirectory $InstallDir `
         -WindowStyle Hidden `
@@ -79,7 +98,7 @@ if ($webPortInUse) {
     $env:PORT = "3000"
     $env:HOSTNAME = "0.0.0.0"
     try {
-        $webProcess = Start-Process -FilePath "node" `
+        $webProcess = Start-Process -FilePath $nodeExe `
             -ArgumentList "`"$webScript`"" `
             -WorkingDirectory $InstallDir `
             -WindowStyle Hidden `

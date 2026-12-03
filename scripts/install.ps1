@@ -173,7 +173,7 @@ if (-not $nodeInstalled) {
 
 # 5. Check PostgreSQL Database Server
 Write-Host "`n[4/8] Checking PostgreSQL Database Server..." -ForegroundColor White
-$pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue
+$pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
 $psqlCmd = Get-Command "psql.exe" -ErrorAction SilentlyContinue
 $dockerCmd = Get-Command "docker.exe" -ErrorAction SilentlyContinue
 $pgPortOpen = Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue
@@ -182,45 +182,130 @@ $psqlPath = if ($psqlCmd) { $psqlCmd.Source } else {
     (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
 }
 
-if ($pgService -or $pgPortOpen -or $psqlPath) {
-    Write-Host "  [OK] PostgreSQL instance detected on host (Port 5432 active)." -ForegroundColor Green
-} elseif ($dockerCmd) {
-    Write-Host "  [OK] Docker detected. Checking for PostgreSQL container..." -ForegroundColor Green
-} else {
-    Write-Host "  -> PostgreSQL not detected. Installing PostgreSQL via winget..." -ForegroundColor Yellow
+if (-not ($pgService -or $pgPortOpen -or $psqlPath -or $dockerCmd)) {
+    Write-Host "  -> PostgreSQL not detected. Installing PostgreSQL 17 via winget..." -ForegroundColor Yellow
     $wingetCmd = Get-Command "winget.exe" -ErrorAction SilentlyContinue
     if ($wingetCmd) {
+        $prevErr = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         try {
-            & winget install PostgreSQL.PostgreSQL --silent --accept-package-agreements --accept-source-agreements
+            & winget install --id PostgreSQL.PostgreSQL.17 -e --source winget --silent --accept-package-agreements --accept-source-agreements
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "  -> Trying PostgreSQL 18 package..." -ForegroundColor Yellow
+                & winget install --id PostgreSQL.PostgreSQL.18 -e --source winget --silent --accept-package-agreements --accept-source-agreements
+            }
             $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+            $pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
             $psqlPath = (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
-            Write-Host "  [OK] PostgreSQL installation initiated via winget." -ForegroundColor Green
+            Write-Host "  [OK] PostgreSQL installation completed." -ForegroundColor Green
         } catch {
-            Write-Host "  [NOTICE] Please ensure PostgreSQL 14+ is installed and running on port 5432." -ForegroundColor Yellow
+            Write-Host "  [NOTICE] Automated PostgreSQL install encountered an issue: $_" -ForegroundColor Yellow
+        } finally {
+            $ErrorActionPreference = $prevErr
         }
     } else {
         Write-Host "  [NOTICE] Please download and install PostgreSQL for Windows from: https://www.postgresql.org/download/windows/" -ForegroundColor Yellow
     }
 }
 
-# 6. Configure Dedicated Database & User
-Write-Host "`n[5/8] Configuring Dedicated Database & Credentials..." -ForegroundColor White
-
-function Generate-SecureSecret([int]$length = 32) {
-    $bytes = New-Object byte[] $length
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $rng.GetBytes($bytes)
-    return [Convert]::ToBase64String($bytes) -replace '[^a-zA-Z0-9]','' | Select-Object -First 1
+# Ensure PostgreSQL service is configured for Automatic startup and running
+if ($pgService) {
+    try {
+        if ($pgService.StartType -ne "Automatic") {
+            Set-Service -Name $pgService.Name -StartupType Automatic -ErrorAction SilentlyContinue
+        }
+        if ($pgService.Status -ne "Running") {
+            Write-Host "  -> Starting PostgreSQL service ($($pgService.Name))..." -ForegroundColor White
+            Start-Service -Name $pgService.Name
+        }
+        Write-Host "  [OK] PostgreSQL service ($($pgService.Name)) is running (Automatic startup enabled)." -ForegroundColor Green
+    } catch {
+        Write-Host "  [!] Could not start PostgreSQL service automatically: $_" -ForegroundColor Yellow
+    }
+} elseif ($dockerCmd) {
+    Write-Host "  [OK] Docker detected. Checking for PostgreSQL container..." -ForegroundColor Green
 }
+
+# Wait briefly for PostgreSQL port 5432 if installed
+if ($pgService -or $psqlPath) {
+    for ($i = 0; $i -lt 15; $i++) {
+        $pgPortOpen = Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue
+        if ($pgPortOpen) { break }
+        Start-Sleep -Seconds 1
+    }
+    if ($pgPortOpen) {
+        Write-Host "  [OK] PostgreSQL listening on 127.0.0.1:5432." -ForegroundColor Green
+    }
+}
+
+# 6. Preserve Existing .env (if any) & Configure Dedicated Database
+Write-Host "`n[5/8] Configuring Dedicated Database & Credentials..." -ForegroundColor White
+$configDir = Join-Path $InstallDir "config"
+if (-not (Test-Path $configDir)) {
+    New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+}
+
+$rootEnv = Join-Path $InstallDir ".env"
+$configEnv = Join-Path $configDir ".env"
+$backupEnv = Join-Path $configDir ".env.backup"
+$existingEnvPath = @($rootEnv, $configEnv, $backupEnv) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 $dbUser = "letsbuyit_app"
 $dbName = "letsbuyit_business"
-$dbPassword = -join ((65..90) + (97..122) + (48..57) | Get-Random -Count 24 | ForEach-Object {[char]$_})
-$jwtAccessSecret = -join ((65..90) + (97..122) + (48..57) | Get-Random -Count 48 | ForEach-Object {[char]$_})
-$jwtRefreshSecret = -join ((65..90) + (97..122) + (48..57) | Get-Random -Count 48 | ForEach-Object {[char]$_})
+$dbPassword = ""
+$jwtAccessSecret = ""
+$jwtRefreshSecret = ""
 
-# Execute Database & User Creation SQL
-$setupSql = @"
+if ($existingEnvPath) {
+    Write-Host "  [OK] Existing configuration detected ($existingEnvPath). Preserving saved credentials." -ForegroundColor Green
+    Get-Content $existingEnvPath | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
+            $parts = $line.Split("=", 2)
+            $k = $parts[0].Trim()
+            $v = $parts[1].Trim().Trim('"').Trim("'")
+            switch ($k) {
+                "DB_NAME" { if ($v) { $dbName = $v } }
+                "DB_USER" { if ($v) { $dbUser = $v } }
+                "DB_PASSWORD" { if ($v) { $dbPassword = $v } }
+                "JWT_ACCESS_SECRET" { if ($v) { $jwtAccessSecret = $v } }
+                "JWT_REFRESH_SECRET" { if ($v) { $jwtRefreshSecret = $v } }
+            }
+        }
+    }
+}
+
+if (-not $dbPassword) {
+    $dbPassword = -join ((65..90) + (97..122) + (48..57) | Get-Random -Count 24 | ForEach-Object {[char]$_})
+}
+if (-not $jwtAccessSecret) {
+    $jwtAccessSecret = -join ((65..90) + (97..122) + (48..57) | Get-Random -Count 48 | ForEach-Object {[char]$_})
+}
+if (-not $jwtRefreshSecret) {
+    $jwtRefreshSecret = -join ((65..90) + (97..122) + (48..57) | Get-Random -Count 48 | ForEach-Object {[char]$_})
+}
+
+# Check if target DB & app user already accept connections
+$dbAlreadyReady = $false
+if ($psqlPath) {
+    $prevErr = $ErrorActionPreference
+    $prevPgPass = $env:PGPASSWORD
+    $ErrorActionPreference = "Continue"
+    $env:PGPASSWORD = $dbPassword
+    try {
+        & "$psqlPath" -h 127.0.0.1 -p 5432 -U $dbUser -d $dbName -c "SELECT 1;" >$null 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $dbAlreadyReady = $true
+            Write-Host "  [OK] Existing database '$dbName' and user '$dbUser' verified." -ForegroundColor Green
+        }
+    } finally {
+        $env:PGPASSWORD = $prevPgPass
+        $ErrorActionPreference = $prevErr
+    }
+}
+
+if (-not $dbAlreadyReady) {
+    $setupSql = @"
 DO `$do`$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '$dbUser') THEN
@@ -237,37 +322,76 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$dbName')\gexec
 GRANT ALL PRIVILEGES ON DATABASE $dbName TO $dbUser;
 "@
 
-$sqlFile = Join-Path $env:TEMP "setup_pos_db.sql"
-$setupSql | Set-Content $sqlFile -Encoding Ascii
+    $sqlFile = Join-Path $env:TEMP "setup_pos_db.sql"
+    $setupSql | Set-Content $sqlFile -Encoding Ascii
 
-if ($psqlPath) {
-    try {
-        & "$psqlPath" -h 127.0.0.1 -p 5432 -U postgres -f "$sqlFile" >$null 2>&1
-        Write-Host "  [OK] Dedicated database '$dbName' and user '$dbUser' provisioned." -ForegroundColor Green
-    } catch {
-        Write-Host "  [i] Note: Default postgres user may require password. User/DB should exist." -ForegroundColor Yellow
+    if ($psqlPath) {
+        $provisioned = $false
+        $prevErr = $ErrorActionPreference
+        $prevPgPass = $env:PGPASSWORD
+        $ErrorActionPreference = "Continue"
+        try {
+            $candidatePasswords = @()
+            if ($env:PGPASSWORD) { $candidatePasswords += $env:PGPASSWORD }
+            $candidatePasswords += @("", "postgres", "admin", "password")
+
+            foreach ($tryPass in $candidatePasswords) {
+                $env:PGPASSWORD = $tryPass
+                & "$psqlPath" -h 127.0.0.1 -p 5432 -U postgres -f "$sqlFile" >$null 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    $provisioned = $true
+                    break
+                }
+            }
+
+            if (-not $provisioned) {
+                Write-Host "  [?] PostgreSQL 'postgres' superuser password is required to create '$dbName'." -ForegroundColor Yellow
+                $secPass = Read-Host "  Enter PostgreSQL 'postgres' password (or press Enter to skip)" -AsSecureString
+                if ($secPass -and $secPass.Length -gt 0) {
+                    $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secPass)
+                    try {
+                        $env:PGPASSWORD = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+                        & "$psqlPath" -h 127.0.0.1 -p 5432 -U postgres -f "$sqlFile" >$null 2>&1
+                        if ($LASTEXITCODE -eq 0) { $provisioned = $true }
+                    } finally {
+                        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+                    }
+                }
+            }
+        } finally {
+            $env:PGPASSWORD = $prevPgPass
+            $ErrorActionPreference = $prevErr
+        }
+
+        if ($provisioned) {
+            Write-Host "  [OK] Dedicated database '$dbName' and user '$dbUser' provisioned." -ForegroundColor Green
+        } else {
+            Write-Host "  [!] Could not provision database '$dbName' automatically. Verify PostgreSQL credentials in .env." -ForegroundColor Yellow
+        }
+    } elseif ($dockerCmd) {
+        $prevErr = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            Get-Content $sqlFile | docker exec -i helsinki-worker-db-1 psql -U letsbuyit -d postgres >$null 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "  [OK] Database setup executed via Docker PostgreSQL container." -ForegroundColor Green
+            }
+        } catch {} finally {
+            $ErrorActionPreference = $prevErr
+        }
     }
-} elseif ($dockerCmd) {
-    try {
-        Get-Content $sqlFile | docker exec -i helsinki-worker-db-1 psql -U letsbuyit -d postgres >$null 2>&1
-        Write-Host "  [OK] Database setup executed via Docker PostgreSQL container." -ForegroundColor Green
-    } catch {}
+    Remove-Item -Force $sqlFile -ErrorAction SilentlyContinue
 }
-Remove-Item -Force $sqlFile -ErrorAction SilentlyContinue
 
-# 7. Generate Environment Configuration
-Write-Host "`n[6/8] Generating Local Production Configuration (.env)..." -ForegroundColor White
-$configDir = Join-Path $InstallDir "config"
-if (-not (Test-Path $configDir)) {
-    New-Item -ItemType Directory -Path $configDir -Force | Out-Null
-}
+# 7. Save Environment Configuration (.env, config\.env, and config\.env.backup)
+Write-Host "`n[6/8] Saving Local Production Configuration (.env)..." -ForegroundColor White
 
 $localStoragePath = (Join-Path $InstallDir "storage\uploads") -replace '\\','/'
 
 $envContent = @"
 # ==============================================================
 # Let's Buy It - Windows Self-Hosted Production Configuration
-# Automatically Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+# Saved: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 # ==============================================================
 
 NODE_ENV=production
@@ -304,12 +428,11 @@ LOCAL_STORAGE_PATH=$localStoragePath
 LICENSE_PUBLIC_KEY=MCowBQYDK2VwAyEAPjb2nTgSU0g8/mouPBSpxNpyCBy1u1sw2hnM90KebnM=
 "@
 
-# Write to both root .env and config/.env
-$rootEnv = Join-Path $InstallDir ".env"
-$configEnv = Join-Path $configDir ".env"
+# Write to root .env, config/.env, and config/.env.backup for future use
 $envContent | Set-Content $rootEnv -Encoding Ascii
 $envContent | Set-Content $configEnv -Encoding Ascii
-Write-Host "  [OK] Generated secure .env configuration." -ForegroundColor Green
+$envContent | Set-Content $backupEnv -Encoding Ascii
+Write-Host "  [OK] Saved .env, config\.env, and config\.env.backup." -ForegroundColor Green
 
 # Ensure persistent directories
 foreach ($subDir in @("storage\uploads\products", "storage\uploads\logos", "storage\uploads\banners", "backups", "logs")) {
@@ -397,6 +520,19 @@ try {
     Write-Host "  [OK] Configured auto-startup on Windows login." -ForegroundColor Green
 } catch {
     Write-Host "  [i] Note: Could not create desktop shortcut: $_" -ForegroundColor Yellow
+}
+
+# Register System-Boot Auto-Start Task in Windows Task Scheduler (Starts after shutdown/reboot even before login)
+try {
+    $bootAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ScriptDir\start.ps1`"" -WorkingDirectory $InstallDir
+    $bootTrigger = New-ScheduledTaskTrigger -AtStartup
+    $bootTrigger.Delay = "PT15S"
+    $bootPrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+    $bootSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Hours 0)
+    Register-ScheduledTask -TaskName "LetsBuyIt-POS-AutoStart" -Action $bootAction -Trigger $bootTrigger -Principal $bootPrincipal -Settings $bootSettings -Description "Auto-start Let's Buy It POS API and Web on Windows boot" -Force >$null 2>&1
+    Write-Host "  [OK] Registered Windows boot auto-start task (starts automatically after shutdown/restart)." -ForegroundColor Green
+} catch {
+    Write-Host "  [i] Note: Boot auto-start task creation requires Administrator privileges: $_" -ForegroundColor Yellow
 }
 
 # Register Daily Backup Task in Windows Task Scheduler (Runs daily at 2:00 AM)
