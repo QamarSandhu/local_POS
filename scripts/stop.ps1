@@ -19,12 +19,17 @@ foreach ($port in @(3001, 3000)) {
                 if ($proc) {
                     Write-Host "  -> Stopping process on port $port (PID: $procId - $($proc.ProcessName))..." -ForegroundColor Yellow
                     Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+                    Wait-Process -Id $procId -Timeout 5 -ErrorAction SilentlyContinue
                     $stoppedCount++
                     Write-Host "  [OK] Process $procId terminated." -ForegroundColor Green
                 }
             } catch {
                 Write-Host "  [!] Could not terminate PID ${procId}: $_" -ForegroundColor Red
             }
+        }
+        for ($i = 0; $i -lt 10; $i++) {
+            if (-not (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 300
         }
     } else {
         Write-Host "  [i] Port $port is already free." -ForegroundColor Gray

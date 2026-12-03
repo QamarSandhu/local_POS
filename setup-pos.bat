@@ -88,7 +88,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "} else {" ^
   "  Push-Location $targetDir;" ^
   "  try {" ^
-  "    & $gitExe fetch origin main --tags;" ^
+  "    & $gitExe fetch origin main --tags --force;" ^
   "    & $gitExe reset --hard origin/main;" ^
   "    Write-Host '  [OK] Repository updated to latest main (local .env and storage preserved).' -ForegroundColor Green" ^
   "  } finally { Pop-Location }" ^

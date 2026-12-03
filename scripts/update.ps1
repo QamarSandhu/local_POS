@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Let's Buy It - Automated Windows Update Script (update.ps1)
 # Atomic updates with automatic pre-update backup and rollback on failure.
 # ==============================================================================
@@ -66,7 +66,7 @@ try {
     if (Test-Path $gitDir) {
         Write-Host "  -> Fetching latest release from Git..." -ForegroundColor White
         Push-Location $InstallDir
-        git fetch origin main --tags
+        git fetch origin main --tags --force
         git reset --hard origin/main
         Pop-Location
         Write-Host "  [OK] Latest artifacts pulled." -ForegroundColor Green
