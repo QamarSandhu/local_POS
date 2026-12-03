@@ -18,8 +18,8 @@ install.bat
 *(Or: `powershell -ExecutionPolicy Bypass -File scripts\install.ps1`)*
 
 ### What the Installer Automates on Windows:
-- Checks hardware prerequisites, RAM, disk space, and open ports.
-- Detects or installs compatible Node.js LTS and PostgreSQL (if missing).
+- Checks environment prerequisites, disk space, and open ports.
+- Detects or installs Git for Windows, compatible Node.js LTS, and PostgreSQL (if missing).
 - Configures dedicated `letsbuyit_business` database and `letsbuyit_app` user with strong credentials.
 - Generates production `.env` with 64-character randomized JWT secrets.
 - Runs all TypeORM database migrations and initial production seeders.

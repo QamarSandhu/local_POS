@@ -1,8 +1,8 @@
 {
   "application": "Let's Buy It Universal POS & Commerce",
   "version": "1.0.0",
-  "buildDate": "2026-11-19T16:45:41.542Z",
-  "releaseId": "d49138b",
+  "buildDate": "2026-12-03T16:47:19.051Z",
+  "releaseId": "59320b6",
   "databaseMigrationVersion": "1789000000000-CreateLicensesAndPaymentRecords",
   "storageDriver": "local",
   "cryptography": "Ed25519",

@@ -22,19 +22,11 @@ Write-Host "====================================================================
 Write-Host "Target Installation Directory: $InstallDir`n" -ForegroundColor White
 
 # 2. System Hardware & Compatibility Checks
-Write-Host "[1/7] Performing System Requirements & Environment Check..." -ForegroundColor White
+Write-Host "[1/8] Performing System Requirements & Environment Check..." -ForegroundColor White
 
 # Check OS Version
 $osInfo = Get-CimInstance Win32_OperatingSystem
 Write-Host "  ✓ Operating System: $($osInfo.Caption) ($($osInfo.OSArchitecture))" -ForegroundColor Green
-
-# Check RAM (Minimum 2 GB)
-$totalRamGb = [math]::Round((Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum / 1GB, 1)
-if ($totalRamGb -lt 1.8) {
-    Write-Host "  [WARNING] System has less than 2 GB RAM ($totalRamGb GB). Performance may be impacted." -ForegroundColor Yellow
-} else {
-    Write-Host "  ✓ System Memory:    $totalRamGb GB RAM" -ForegroundColor Green
-}
 
 # Check Free Disk Space (Minimum 5 GB)
 $driveLetter = $InstallDir.Substring(0, 1)
@@ -56,8 +48,81 @@ foreach ($port in @(3000, 3001)) {
     }
 }
 
-# 3. Check & Install Node.js LTS
-Write-Host "`n[2/7] Checking Runtime Dependencies (Node.js)..." -ForegroundColor White
+# 3. Check & Install Git
+Write-Host "`n[2/8] Checking Runtime Dependencies (Git)..." -ForegroundColor White
+$gitCmd = Get-Command "git.exe" -ErrorAction SilentlyContinue
+$gitExePath = $null
+
+if ($gitCmd) {
+    $gitExePath = $gitCmd.Source
+} else {
+    $commonGitPaths = @(
+        "C:\Program Files\Git\cmd\git.exe",
+        "C:\Program Files\Git\bin\git.exe",
+        "C:\Program Files (x86)\Git\cmd\git.exe",
+        "$env:LOCALAPPDATA\Programs\Git\cmd\git.exe"
+    )
+    foreach ($candidate in $commonGitPaths) {
+        if (Test-Path $candidate) {
+            $gitExePath = $candidate
+            $gitDir = Split-Path -Parent $candidate
+            if ($env:Path -notlike "*$gitDir*") {
+                $env:Path = "$gitDir;$env:Path"
+            }
+            break
+        }
+    }
+}
+
+if ($gitExePath) {
+    $gitVer = & "$gitExePath" --version 2>$null
+    Write-Host "  ✓ Git detected: $gitVer" -ForegroundColor Green
+} else {
+    Write-Host "  -> Git not found. Installing Git for Windows..." -ForegroundColor Yellow
+    $gitInstalled = $false
+    $wingetCmd = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if ($wingetCmd) {
+        try {
+            Write-Host "  -> Running winget install Git.Git..." -ForegroundColor White
+            & winget install --id Git.Git -e --source winget --silent --accept-package-agreements --accept-source-agreements
+            if ($LASTEXITCODE -eq 0) {
+                $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+                if ((Test-Path "C:\Program Files\Git\cmd\git.exe") -and ($env:Path -notlike "*C:\Program Files\Git\cmd*")) {
+                    $env:Path = "C:\Program Files\Git\cmd;$env:Path"
+                }
+                if (Get-Command "git.exe" -ErrorAction SilentlyContinue) {
+                    $gitInstalled = $true
+                    Write-Host "  ✓ Git installed successfully via winget: $(& git --version)" -ForegroundColor Green
+                }
+            }
+        } catch {
+            Write-Host "  [!] Winget install failed, falling back to direct installer download..." -ForegroundColor Yellow
+        }
+    }
+
+    if (-not $gitInstalled) {
+        $gitInstallerUrl = "https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/Git-2.47.1-64-bit.exe"
+        $gitInstallerPath = Join-Path $env:TEMP "Git-Installer-64-bit.exe"
+        Write-Host "  -> Downloading Git for Windows from $gitInstallerUrl..." -ForegroundColor White
+        Invoke-WebRequest -Uri $gitInstallerUrl -OutFile $gitInstallerPath
+        Write-Host "  -> Installing Git silently..." -ForegroundColor White
+        $proc = Start-Process -FilePath $gitInstallerPath -Wait -PassThru -ArgumentList "/VERYSILENT /NORESTART /NOCANCEL /SP- /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS"
+        Remove-Item -Force $gitInstallerPath -ErrorAction SilentlyContinue
+        $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+        if ((Test-Path "C:\Program Files\Git\cmd\git.exe") -and ($env:Path -notlike "*C:\Program Files\Git\cmd*")) {
+            $env:Path = "C:\Program Files\Git\cmd;$env:Path"
+        }
+        if ((Get-Command "git.exe" -ErrorAction SilentlyContinue) -or ($proc.ExitCode -eq 0)) {
+            Write-Host "  ✓ Git installed successfully: $(& git --version)" -ForegroundColor Green
+        } else {
+            Write-Host "  [ERROR] Failed to install Git automatically. Please install Git manually from https://git-scm.com/download/win" -ForegroundColor Red
+            exit 1
+        }
+    }
+}
+
+# 4. Check & Install Node.js LTS
+Write-Host "`n[3/8] Checking Runtime Dependencies (Node.js)..." -ForegroundColor White
 $nodeCmd = Get-Command "node.exe" -ErrorAction SilentlyContinue
 $nodeInstalled = $false
 
@@ -102,8 +167,8 @@ if (-not $nodeInstalled) {
     }
 }
 
-# 4. Check PostgreSQL Database Server
-Write-Host "`n[3/7] Checking PostgreSQL Database Server..." -ForegroundColor White
+# 5. Check PostgreSQL Database Server
+Write-Host "`n[4/8] Checking PostgreSQL Database Server..." -ForegroundColor White
 $pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue
 $psqlCmd = Get-Command "psql.exe" -ErrorAction SilentlyContinue
 $dockerCmd = Get-Command "docker.exe" -ErrorAction SilentlyContinue
@@ -132,8 +197,8 @@ if ($pgService -or $pgPortOpen -or $psqlPath) {
     }
 }
 
-# 5. Configure Dedicated Database & User
-Write-Host "`n[4/7] Configuring Dedicated Database & Credentials..." -ForegroundColor White
+# 6. Configure Dedicated Database & User
+Write-Host "`n[5/8] Configuring Dedicated Database & Credentials..." -ForegroundColor White
 
 function Generate-SecureSecret([int]$length = 32) {
     $bytes = New-Object byte[] $length
@@ -184,8 +249,8 @@ if ($psqlPath) {
 }
 Remove-Item -Force $sqlFile -ErrorAction SilentlyContinue
 
-# 6. Generate Environment Configuration
-Write-Host "`n[5/7] Generating Local Production Configuration (.env)..." -ForegroundColor White
+# 7. Generate Environment Configuration
+Write-Host "`n[6/8] Generating Local Production Configuration (.env)..." -ForegroundColor White
 $configDir = Join-Path $InstallDir "config"
 if (-not (Test-Path $configDir)) {
     New-Item -ItemType Directory -Path $configDir -Force | Out-Null
@@ -249,8 +314,8 @@ foreach ($subDir in @("storage\uploads\products", "storage\uploads\logos", "stor
 }
 Write-Host "  ✓ Local storage directories initialized." -ForegroundColor Green
 
-# 7. Apply Database Migrations and Production Seed
-Write-Host "`n[6/7] Initializing Database Schema & Production Seed..." -ForegroundColor White
+# 8. Apply Database Migrations and Production Seed
+Write-Host "`n[7/8] Initializing Database Schema & Production Seed..." -ForegroundColor White
 $oldMode = $env:DEPLOYMENT_MODE
 $env:DEPLOYMENT_MODE = "self-hosted"
 $env:NODE_ENV = "production"
@@ -275,8 +340,8 @@ try {
     $env:DEPLOYMENT_MODE = $oldMode
 }
 
-# 8. Create Windows Desktop & Startup Shortcuts
-Write-Host "`n[7/7] Setting Up Windows Shortcuts & Service Tasks..." -ForegroundColor White
+# 9. Create Windows Desktop & Startup Shortcuts
+Write-Host "`n[8/8] Setting Up Windows Shortcuts & Service Tasks..." -ForegroundColor White
 $startBat = Join-Path $InstallDir "start.bat"
 if (-not (Test-Path $startBat)) {
     $startBat = Join-Path $ScriptDir "start.bat"

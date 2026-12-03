@@ -45,14 +45,6 @@ if [[ "$ID" != "ubuntu" && "$ID" != "debian" ]]; then
 fi
 echo -e "  ✓ Detected Operating System: ${GREEN}$PRETTY_NAME${NC}"
 
-# Memory Check (Minimum 1.5 GB total/available)
-TOTAL_RAM_KB=$(grep MemTotal /proc/meminfo | awk '{print $2}')
-if [ "$TOTAL_RAM_KB" -lt 1500000 ]; then
-  echo -e "${YELLOW}  [WARNING] System has less than 2 GB RAM. It is recommended to configure a swap file.${NC}"
-else
-  echo -e "  ✓ System Memory: ${GREEN}$((TOTAL_RAM_KB / 1024)) MB RAM${NC}"
-fi
-
 # Disk Space Check (Minimum 5 GB free)
 FREE_DISK_KB=$(df "$INSTALL_DIR" | tail -1 | awk '{print $4}')
 if [ "$FREE_DISK_KB" -lt 5000000 ]; then
@@ -68,12 +60,21 @@ for port in 3000 3001; do
   fi
 done
 
-# 3. Install Runtime Dependencies (Node.js & PostgreSQL)
-echo -e "\n${BOLD}[2/7] Checking Runtime Dependencies (Node.js & PostgreSQL)...${NC}"
+# 3. Install Runtime Dependencies (Git, Node.js & PostgreSQL)
+echo -e "\n${BOLD}[2/7] Checking Runtime Dependencies (Git, Node.js & PostgreSQL)...${NC}"
 export DEBIAN_FRONTEND=noninteractive
 
 # Update apt
 apt-get update -qq
+
+# Git Check / Installation
+if command -v git >/dev/null 2>&1; then
+  echo -e "  ✓ Git detected: ${GREEN}$(git --version)${NC}"
+else
+  echo -e "  - Installing Git..."
+  apt-get install -y -qq git
+  echo -e "  ✓ Git installed: ${GREEN}$(git --version)${NC}"
+fi
 
 # Node.js Check / Installation
 if command -v node >/dev/null 2>&1; then
