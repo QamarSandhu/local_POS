@@ -473,12 +473,18 @@ try {
         if (Test-Path "api\dist\migrate.js") {
             Write-Host "  -> Running database migrations..." -ForegroundColor White
             node "api/dist/migrate.js"
+            if ($LASTEXITCODE -ne 0) {
+                throw "Database migration exited with code $LASTEXITCODE"
+            }
             Write-Host "  [OK] Database migrations applied." -ForegroundColor Green
         }
 
         if (Test-Path "api\dist\seed-production.js") {
             Write-Host "  -> Bootstrapping production roles & verticals..." -ForegroundColor White
             node "api/dist/seed-production.js"
+            if ($LASTEXITCODE -ne 0) {
+                throw "Production seed exited with code $LASTEXITCODE"
+            }
             Write-Host "  [OK] Production seed data initialized." -ForegroundColor Green
         }
     } finally {
