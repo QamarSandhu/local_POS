@@ -255,7 +255,7 @@ $dbName = "letsbuyit_business"
 $dbPassword = ""
 $jwtAccessSecret = ""
 $jwtRefreshSecret = ""
-$cloudBackupUrl = ""
+$cloudBackupUrl = "https://script.google.com/macros/s/AKfycbxkmdms1ZOx02FkGmIOEmz1ap9c1y5wyD-TWHzkAGb5O2ejbbM_5Q9hWWebtBZ6XMD-RA/exec"
 $cloudBackupSecret = ""
 
 $envExampleFile = Join-Path $configDir ".env.example"
