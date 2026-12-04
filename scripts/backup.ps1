@@ -154,7 +154,11 @@ if ($tarCmd) {
 # Clean up stage
 Remove-Item -Recurse -Force $TempStage -ErrorAction SilentlyContinue
 
-# 9. Enforce Retention (Keep 10 most recent)
+# 9. Enforce Retention (Delete local backups older than 20 days and keep at most 10 recent backups)
+$cutoffDate = (Get-Date).AddDays(-20)
+Get-ChildItem -Path $BackupsDir -Filter "*.zip" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $cutoffDate } | ForEach-Object {
+    Remove-Item -Force $_.FullName -ErrorAction SilentlyContinue
+}
 $existingBackups = Get-ChildItem -Path $BackupsDir -Filter "letsbuyit_backup_*.zip" | Sort-Object LastWriteTime -Descending
 if ($existingBackups.Count -gt 10) {
     $existingBackups | Select-Object -Skip 10 | ForEach-Object {

@@ -80,33 +80,45 @@ try {
         if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
     }
 
-    # Sync LICENSE_PUBLIC_KEY from config\.env.example into local .env files (preserves all DB/JWT secrets)
+    # Sync LICENSE_PUBLIC_KEY (and fill empty CLOUD_BACKUP_* defaults) from config\.env.example into local .env files
     $envExample = Join-Path $InstallDir "config\.env.example"
     if (Test-Path $envExample) {
-        $latestPubKeyLine = Get-Content $envExample | Where-Object { $_ -match "^LICENSE_PUBLIC_KEY=" } | Select-Object -First 1
-        if ($latestPubKeyLine) {
-            foreach ($targetEnv in @(
-                (Join-Path $InstallDir ".env"),
-                (Join-Path $InstallDir "config\.env"),
-                (Join-Path $InstallDir "config\.env.backup")
-            )) {
-                if (Test-Path $targetEnv) {
-                    $lines = Get-Content $targetEnv
-                    $updated = $false
-                    $newLines = foreach ($line in $lines) {
-                        if ($line -match "^LICENSE_PUBLIC_KEY=") {
-                            $updated = $true
-                            $latestPubKeyLine
-                        } else {
-                            $line
-                        }
+        $exampleLines = Get-Content $envExample
+        $latestPubKeyLine = $exampleLines | Where-Object { $_ -match "^LICENSE_PUBLIC_KEY=" } | Select-Object -First 1
+        $exampleCloudUrl = ($exampleLines | Where-Object { $_ -match "^CLOUD_BACKUP_URL=" } | Select-Object -First 1)
+        $exampleCloudSecret = ($exampleLines | Where-Object { $_ -match "^CLOUD_BACKUP_SECRET=" } | Select-Object -First 1)
+
+        foreach ($targetEnv in @(
+            (Join-Path $InstallDir ".env"),
+            (Join-Path $InstallDir "config\.env"),
+            (Join-Path $InstallDir "config\.env.backup")
+        )) {
+            if (Test-Path $targetEnv) {
+                $lines = Get-Content $targetEnv
+                $seenKeys = @{}
+                $newLines = foreach ($line in $lines) {
+                    if ($line -match "^LICENSE_PUBLIC_KEY=" -and $latestPubKeyLine) {
+                        $seenKeys["LICENSE_PUBLIC_KEY"] = $true
+                        $latestPubKeyLine
+                    } elseif ($line -match "^CLOUD_BACKUP_URL=(.*)$") {
+                        $seenKeys["CLOUD_BACKUP_URL"] = $true
+                        $curVal = $Matches[1].Trim()
+                        if (-not $curVal -and $exampleCloudUrl) { $exampleCloudUrl } else { $line }
+                    } elseif ($line -match "^CLOUD_BACKUP_SECRET=(.*)$") {
+                        $seenKeys["CLOUD_BACKUP_SECRET"] = $true
+                        $curVal = $Matches[1].Trim()
+                        if (-not $curVal -and $exampleCloudSecret) { $exampleCloudSecret } else { $line }
+                    } else {
+                        $line
                     }
-                    if (-not $updated) { $newLines += $latestPubKeyLine }
-                    $newLines | Set-Content $targetEnv -Encoding Ascii
                 }
+                if ($latestPubKeyLine -and -not $seenKeys["LICENSE_PUBLIC_KEY"]) { $newLines += $latestPubKeyLine }
+                if ($exampleCloudUrl -and -not $seenKeys["CLOUD_BACKUP_URL"]) { $newLines += $exampleCloudUrl }
+                if ($exampleCloudSecret -and -not $seenKeys["CLOUD_BACKUP_SECRET"]) { $newLines += $exampleCloudSecret }
+                $newLines | Set-Content $targetEnv -Encoding Ascii
             }
-            Write-Host "  [OK] Synchronized LICENSE_PUBLIC_KEY in local .env configuration." -ForegroundColor Green
         }
+        Write-Host "  [OK] Synchronized public key and cloud backup settings in local .env." -ForegroundColor Green
     }
 
     # 4. Install API Production Dependencies & Apply Database Migrations
@@ -146,8 +158,12 @@ try {
         Write-Host "  [i] No migrate.js found. Skipping database migration." -ForegroundColor Yellow
     }
 
-    # 5. Restart Background Services and Verify Health
-    Write-Host "`n[5/5] Restarting Services and Verifying System Health..." -ForegroundColor White
+    # 5. Ensure Windows Schedulers (Boot Auto-Start, Daily Local Backup, 18-Hour Cloud DB Backup) & Restart Services
+    Write-Host "`n[5/5] Verifying Schedulers & Restarting Services..." -ForegroundColor White
+    $ensureSchedulers = Join-Path $ScriptDir "ensure-schedulers.ps1"
+    if (Test-Path $ensureSchedulers) {
+        & $ensureSchedulers
+    }
     & (Join-Path $ScriptDir "stop.ps1")
     Start-Sleep -Seconds 1
     & (Join-Path $ScriptDir "start.ps1")

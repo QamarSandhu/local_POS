@@ -255,6 +255,24 @@ $dbName = "letsbuyit_business"
 $dbPassword = ""
 $jwtAccessSecret = ""
 $jwtRefreshSecret = ""
+$cloudBackupUrl = ""
+$cloudBackupSecret = ""
+
+$envExampleFile = Join-Path $configDir ".env.example"
+if (Test-Path $envExampleFile) {
+    Get-Content $envExampleFile | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
+            $parts = $line.Split("=", 2)
+            $k = $parts[0].Trim()
+            $v = $parts[1].Trim().Trim('"').Trim("'")
+            switch ($k) {
+                "CLOUD_BACKUP_URL" { if ($v) { $cloudBackupUrl = $v } }
+                "CLOUD_BACKUP_SECRET" { if ($v) { $cloudBackupSecret = $v } }
+            }
+        }
+    }
+}
 
 if ($existingEnvPath) {
     Write-Host "  [OK] Existing configuration detected ($existingEnvPath). Preserving saved credentials." -ForegroundColor Green
@@ -270,6 +288,8 @@ if ($existingEnvPath) {
                 "DB_PASSWORD" { if ($v) { $dbPassword = $v } }
                 "JWT_ACCESS_SECRET" { if ($v) { $jwtAccessSecret = $v } }
                 "JWT_REFRESH_SECRET" { if ($v) { $jwtRefreshSecret = $v } }
+                "CLOUD_BACKUP_URL" { if ($v) { $cloudBackupUrl = $v } }
+                "CLOUD_BACKUP_SECRET" { if ($v) { $cloudBackupSecret = $v } }
             }
         }
     }
@@ -426,6 +446,10 @@ LOCAL_STORAGE_PATH=$localStoragePath
 
 # Public Cryptographic License Verification Key (Ed25519)
 LICENSE_PUBLIC_KEY=MCowBQYDK2VwAyEAXnRcXQWXJSbcCN2gAGC+gxJZ87P6uNXRQfm8GRM0mhU=
+
+# Automated 18-Hour Cloud DB Backup (Google Apps Script -> Private Drive)
+CLOUD_BACKUP_URL=$cloudBackupUrl
+CLOUD_BACKUP_SECRET=$cloudBackupSecret
 "@
 
 # Write to root .env, config/.env, and config/.env.backup for future use
@@ -528,29 +552,8 @@ try {
     Write-Host "  [i] Note: Could not create desktop shortcut: $_" -ForegroundColor Yellow
 }
 
-# Register System-Boot Auto-Start Task in Windows Task Scheduler (Starts after shutdown/reboot even before login)
-try {
-    $bootAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ScriptDir\start.ps1`"" -WorkingDirectory $InstallDir
-    $bootTrigger = New-ScheduledTaskTrigger -AtStartup
-    $bootTrigger.Delay = "PT15S"
-    $bootPrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
-    $bootSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Hours 0)
-    Register-ScheduledTask -TaskName "LetsBuyIt-POS-AutoStart" -Action $bootAction -Trigger $bootTrigger -Principal $bootPrincipal -Settings $bootSettings -Description "Auto-start Let's Buy It POS API and Web on Windows boot" -Force >$null 2>&1
-    Write-Host "  [OK] Registered Windows boot auto-start task (starts automatically after shutdown/restart)." -ForegroundColor Green
-} catch {
-    Write-Host "  [i] Note: Boot auto-start task creation requires Administrator privileges: $_" -ForegroundColor Yellow
-}
-
-# Register Daily Backup Task in Windows Task Scheduler (Runs daily at 2:00 AM)
-try {
-    $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptDir\backup.ps1`"" -WorkingDirectory $InstallDir
-    $trigger = New-ScheduledTaskTrigger -Daily -At "02:00"
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    Register-ScheduledTask -TaskName "LetsBuyIt-Daily-Backup" -Action $action -Trigger $trigger -Settings $settings -Description "Daily PostgreSQL & uploads backup for Let's Buy It POS" -User "SYSTEM" -Force >$null 2>&1
-    Write-Host "  [OK] Scheduled daily automated backup at 02:00 AM (Task Scheduler)." -ForegroundColor Green
-} catch {
-    Write-Host "  [i] Note: Scheduled task creation requires system admin permissions." -ForegroundColor Yellow
-}
+# Register Windows Boot Auto-Start, Daily Local Backup, and 18-Hour Cloud DB Backup Schedulers (idempotent)
+& (Join-Path $ScriptDir "ensure-schedulers.ps1")
 
 # 10. Start Application Immediately (replacing any existing dev/old processes on 3000/3001)
 Write-Host "`nLaunching POS Services..." -ForegroundColor White
