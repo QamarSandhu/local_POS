@@ -80,6 +80,35 @@ try {
         if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
     }
 
+    # Sync LICENSE_PUBLIC_KEY from config\.env.example into local .env files (preserves all DB/JWT secrets)
+    $envExample = Join-Path $InstallDir "config\.env.example"
+    if (Test-Path $envExample) {
+        $latestPubKeyLine = Get-Content $envExample | Where-Object { $_ -match "^LICENSE_PUBLIC_KEY=" } | Select-Object -First 1
+        if ($latestPubKeyLine) {
+            foreach ($targetEnv in @(
+                (Join-Path $InstallDir ".env"),
+                (Join-Path $InstallDir "config\.env"),
+                (Join-Path $InstallDir "config\.env.backup")
+            )) {
+                if (Test-Path $targetEnv) {
+                    $lines = Get-Content $targetEnv
+                    $updated = $false
+                    $newLines = foreach ($line in $lines) {
+                        if ($line -match "^LICENSE_PUBLIC_KEY=") {
+                            $updated = $true
+                            $latestPubKeyLine
+                        } else {
+                            $line
+                        }
+                    }
+                    if (-not $updated) { $newLines += $latestPubKeyLine }
+                    $newLines | Set-Content $targetEnv -Encoding Ascii
+                }
+            }
+            Write-Host "  [OK] Synchronized LICENSE_PUBLIC_KEY in local .env configuration." -ForegroundColor Green
+        }
+    }
+
     # 4. Install API Production Dependencies & Apply Database Migrations
     Write-Host "`n[4/5] Updating API Dependencies & Applying Database Migrations..." -ForegroundColor White
     $apiDir = Join-Path $InstallDir "api"
