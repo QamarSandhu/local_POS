@@ -256,7 +256,7 @@ $dbPassword = ""
 $jwtAccessSecret = ""
 $jwtRefreshSecret = ""
 $cloudBackupUrl = "https://script.google.com/macros/s/AKfycbxkmdms1ZOx02FkGmIOEmz1ap9c1y5wyD-TWHzkAGb5O2ejbbM_5Q9hWWebtBZ6XMD-RA/exec"
-$cloudBackupSecret = ""
+$cloudBackupSecret = "{d!b(^XHAm.!y-UP"
 
 $envExampleFile = Join-Path $configDir ".env.example"
 if (Test-Path $envExampleFile) {
