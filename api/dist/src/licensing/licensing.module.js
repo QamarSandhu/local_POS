@@ -10,6 +10,8 @@ exports.LicensingModule = void 0;
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const core_1 = require("@nestjs/core");
+const jwt_1 = require("@nestjs/jwt");
+const config_1 = require("@nestjs/config");
 const license_entity_1 = require("../database/entities/license.entity");
 const payment_record_entity_1 = require("../database/entities/payment-record.entity");
 const business_entity_1 = require("../database/entities/business.entity");
@@ -23,7 +25,15 @@ exports.LicensingModule = LicensingModule;
 exports.LicensingModule = LicensingModule = __decorate([
     (0, common_1.Module)({
         imports: [
+            config_1.ConfigModule,
             typeorm_1.TypeOrmModule.forFeature([license_entity_1.License, payment_record_entity_1.PaymentRecord, business_entity_1.Business]),
+            jwt_1.JwtModule.registerAsync({
+                imports: [config_1.ConfigModule],
+                useFactory: async (configService) => ({
+                    secret: configService.get('JWT_ACCESS_SECRET', 'super_secret_access_key'),
+                }),
+                inject: [config_1.ConfigService],
+            }),
         ],
         controllers: [licensing_controller_1.LicensingController],
         providers: [

@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const path = require("path");
 const fs = require("fs");
 const upload_service_1 = require("./upload.service");
+const license_guard_1 = require("../licensing/license.guard");
 let UploadsController = class UploadsController {
     constructor(uploadService) {
         this.uploadService = uploadService;
@@ -42,6 +43,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], UploadsController.prototype, "serveFile", null);
 exports.UploadsController = UploadsController = __decorate([
+    (0, license_guard_1.SkipLicenseCheck)(),
     (0, common_1.Controller)('uploads'),
     __metadata("design:paramtypes", [upload_service_1.UploadService])
 ], UploadsController);

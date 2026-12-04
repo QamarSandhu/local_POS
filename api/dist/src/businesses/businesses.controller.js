@@ -19,6 +19,7 @@ const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
 const business_guard_1 = require("../auth/guards/business.guard");
 const permissions_guard_1 = require("../auth/guards/permissions.guard");
 const permissions_decorator_1 = require("../auth/decorators/permissions.decorator");
+const license_guard_1 = require("../licensing/license.guard");
 let BusinessesController = class BusinessesController {
     constructor(businessesService) {
         this.businessesService = businessesService;
@@ -47,6 +48,7 @@ let BusinessesController = class BusinessesController {
 };
 exports.BusinessesController = BusinessesController;
 __decorate([
+    (0, license_guard_1.SkipLicenseCheck)(),
     (0, permissions_decorator_1.RequirePermissions)('BUSINESS_VIEW'),
     (0, common_1.Get)('profile'),
     __param(0, (0, common_1.Request)()),
@@ -64,6 +66,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], BusinessesController.prototype, "updateProfile", null);
 __decorate([
+    (0, license_guard_1.SkipLicenseCheck)(),
     (0, permissions_decorator_1.RequirePermissions)('BUSINESS_VIEW'),
     (0, common_1.Get)('settings'),
     __param(0, (0, common_1.Request)()),

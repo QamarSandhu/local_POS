@@ -15,6 +15,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CitiesController = void 0;
 const common_1 = require("@nestjs/common");
 const cities_service_1 = require("./cities.service");
+const license_guard_1 = require("../licensing/license.guard");
 let CitiesController = class CitiesController {
     constructor(citiesService) {
         this.citiesService = citiesService;
@@ -43,6 +44,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], CitiesController.prototype, "getCityById", null);
 exports.CitiesController = CitiesController = __decorate([
+    (0, license_guard_1.SkipLicenseCheck)(),
     (0, common_1.Controller)('cities'),
     __metadata("design:paramtypes", [cities_service_1.CitiesService])
 ], CitiesController);

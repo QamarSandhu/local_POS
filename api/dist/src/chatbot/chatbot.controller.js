@@ -16,6 +16,7 @@ exports.ChatbotController = void 0;
 const common_1 = require("@nestjs/common");
 const chatbot_service_1 = require("./chatbot.service");
 const chatbot_query_dto_1 = require("./dto/chatbot-query.dto");
+const license_guard_1 = require("../licensing/license.guard");
 let ChatbotController = class ChatbotController {
     constructor(chatbotService) {
         this.chatbotService = chatbotService;
@@ -55,6 +56,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], ChatbotController.prototype, "getStarters", null);
 exports.ChatbotController = ChatbotController = __decorate([
+    (0, license_guard_1.SkipLicenseCheck)(),
     (0, common_1.Controller)('chatbot'),
     __metadata("design:paramtypes", [chatbot_service_1.ChatbotService])
 ], ChatbotController);

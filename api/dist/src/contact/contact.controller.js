@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const contact_service_1 = require("./contact.service");
 const contact_dto_1 = require("./dto/contact.dto");
 const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const license_guard_1 = require("../licensing/license.guard");
 let ContactController = class ContactController {
     constructor(contactService) {
         this.contactService = contactService;
@@ -44,6 +45,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], ContactController.prototype, "createMessage", null);
 exports.ContactController = ContactController = __decorate([
+    (0, license_guard_1.SkipLicenseCheck)(),
     (0, common_1.Controller)('contact'),
     __metadata("design:paramtypes", [contact_service_1.ContactService])
 ], ContactController);

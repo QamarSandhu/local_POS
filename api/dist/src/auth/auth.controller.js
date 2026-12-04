@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const auth_service_1 = require("./auth.service");
 const auth_dto_1 = require("./dto/auth.dto");
 const jwt_auth_guard_1 = require("./guards/jwt-auth.guard");
+const license_guard_1 = require("../licensing/license.guard");
 let AuthController = class AuthController {
     constructor(authService) {
         this.authService = authService;
@@ -104,6 +105,7 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "updateProfile", null);
 exports.AuthController = AuthController = __decorate([
+    (0, license_guard_1.SkipLicenseCheck)(),
     (0, common_1.Controller)('auth'),
     __metadata("design:paramtypes", [auth_service_1.AuthService])
 ], AuthController);
