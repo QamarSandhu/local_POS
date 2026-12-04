@@ -288,6 +288,14 @@ let LicensingService = LicensingService_1 = class LicensingService {
             });
         }
         await this.licenseRepo.save(record);
+        const business = await this.businessRepo.findOne({ where: { id: targetBusinessId } });
+        if (business && !business.isActive) {
+            business.isActive = true;
+            if (!business.activatedAt) {
+                business.activatedAt = now;
+            }
+            await this.businessRepo.save(business);
+        }
         return this.getActiveLicenseStatus(targetBusinessId);
     }
     async validateRequestLicense(businessId) {

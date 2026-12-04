@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0] - 2026-12-03
+## [1.0.0] - 2026-12-04
 - Initial self-hosted business deployment release.
 - Standalone Next.js 16 Web build and compiled NestJS API runner.
 - Ed25519 asymmetric cryptographic license verification engine.

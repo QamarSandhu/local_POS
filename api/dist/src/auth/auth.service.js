@@ -195,7 +195,8 @@ let AuthService = class AuthService {
         const business = this.businessRepository.create({
             name: signupDto.businessName,
             slug,
-            isActive: false,
+            isActive: true,
+            activatedAt: new Date(),
             pricingPlan: signupDto.pricingPlan || 'PAY_PER_PRINT',
             posPrintsCount: 0,
             businessTypeId: signupDto.businessTypeId || null,
