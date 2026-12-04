@@ -8,10 +8,12 @@ export declare class LicensingController {
     getStatus(req: any, queryBizId?: string): Promise<import("./licensing.service").LicenseStatusResponse>;
     activateLicense(req: any, body: {
         licenseKey: string;
+        businessId?: string;
     }): Promise<import("./licensing.service").LicenseStatusResponse>;
     getAdminLicenses(req: any, businessId?: string): Promise<import("../database/entities").License[]>;
     generateLicense(req: any, body: {
         businessId: string;
+        businessName?: string;
         durationMonths?: number;
         expiresAt?: string;
         notes?: string;

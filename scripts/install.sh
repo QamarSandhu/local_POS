@@ -198,7 +198,7 @@ STORAGE_DRIVER=local
 LOCAL_STORAGE_PATH=$TARGET_DIR/storage/uploads
 
 # Cryptographic License Verification (Public key only)
-LICENSE_PUBLIC_KEY=MCowBQYDK2VwAyEAPjb2nTgSU0g8/mouPBSpxNpyCBy1u1sw2hnM90KebnM=
+LICENSE_PUBLIC_KEY=MCowBQYDK2VwAyEAXnRcXQWXJSbcCN2gAGC+gxJZ87P6uNXRQfm8GRM0mhU=
 EOF
 
   chmod 600 "$ENV_FILE"

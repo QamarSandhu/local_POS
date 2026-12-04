@@ -21,8 +21,8 @@ const config_1 = require("@nestjs/config");
 const license_entity_1 = require("../database/entities/license.entity");
 const business_entity_1 = require("../database/entities/business.entity");
 const license_crypto_util_1 = require("./license-crypto.util");
-const FALLBACK_PUBLIC_KEY = 'MCowBQYDK2VwAyEAPjb2nTgSU0g8/mouPBSpxNpyCBy1u1sw2hnM90KebnM=';
-const FALLBACK_PRIVATE_KEY = 'MC4CAQAwBQYDK2VwBCIEIAjzrT6ge+BHM0AO4cUerMG9lfx9Iuwy3TcFeuf+Zkyo';
+const FALLBACK_PUBLIC_KEY = 'MCowBQYDK2VwAyEAXnRcXQWXJSbcCN2gAGC+gxJZ87P6uNXRQfm8GRM0mhU=';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let LicensingService = LicensingService_1 = class LicensingService {
     constructor(licenseRepo, businessRepo, configService) {
         this.licenseRepo = licenseRepo;
@@ -41,12 +41,42 @@ let LicensingService = LicensingService_1 = class LicensingService {
         return this.configService.get('LICENSE_PUBLIC_KEY') || FALLBACK_PUBLIC_KEY;
     }
     getPrivateKey() {
-        return this.configService.get('LICENSE_PRIVATE_KEY') || FALLBACK_PRIVATE_KEY;
+        if (this.isSelfHosted()) {
+            throw new common_1.ForbiddenException('License generation is disabled in self-hosted installations. Only the central administrator can issue license keys.');
+        }
+        const privateKey = this.configService.get('LICENSE_PRIVATE_KEY');
+        if (!privateKey || !privateKey.trim()) {
+            throw new common_1.ForbiddenException('LICENSE_PRIVATE_KEY is not configured on this server. License signing is restricted to the central licensing server.');
+        }
+        return privateKey;
     }
     async generateLicense(dto) {
-        const business = await this.businessRepo.findOne({ where: { id: dto.businessId } });
+        const privateKey = this.getPrivateKey();
+        if (!dto.businessId || !UUID_REGEX.test(dto.businessId.trim())) {
+            throw new common_1.BadRequestException('A valid Business Store ID (UUID) is required');
+        }
+        const targetBusinessId = dto.businessId.trim();
+        let business = await this.businessRepo.findOne({ where: { id: targetBusinessId } });
         if (!business) {
-            throw new common_1.NotFoundException(`Business with ID "${dto.businessId}" not found`);
+            if (dto.businessName && dto.businessName.trim()) {
+                const baseSlug = dto.businessName
+                    .trim()
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/^-|-$/g, '') || 'store';
+                business = this.businessRepo.create({
+                    id: targetBusinessId,
+                    name: dto.businessName.trim(),
+                    slug: `${baseSlug}-${targetBusinessId.slice(0, 8)}`,
+                    isActive: true,
+                    activatedAt: new Date(),
+                    pricingPlan: 'COMMERCIAL',
+                });
+                business = await this.businessRepo.save(business);
+            }
+            else {
+                throw new common_1.NotFoundException(`Business with ID "${targetBusinessId}" not found. Provide businessName to issue a license for a self-hosted Store ID.`);
+            }
         }
         const issuedAt = new Date();
         let expiresAt;
@@ -71,7 +101,6 @@ let LicensingService = LicensingService_1 = class LicensingService {
             version: '1.0',
             installationId: dto.installationId,
         };
-        const privateKey = this.getPrivateKey();
         const licenseKey = (0, license_crypto_util_1.signLicensePayload)(payload, privateKey);
         const signature = licenseKey.split('.')[2];
         const license = this.licenseRepo.create({
@@ -104,6 +133,7 @@ let LicensingService = LicensingService_1 = class LicensingService {
         return qb.getMany();
     }
     async renewLicense(licenseId, dto) {
+        this.getPrivateKey();
         const existing = await this.licenseRepo.findOne({ where: { id: licenseId } });
         if (!existing) {
             throw new common_1.NotFoundException(`License with ID "${licenseId}" not found`);
@@ -137,26 +167,48 @@ let LicensingService = LicensingService_1 = class LicensingService {
                 message: 'Running in hosted cloud environment. Self-hosted license enforcement not required.',
             };
         }
-        let license = null;
-        if (businessId) {
-            license = await this.licenseRepo.findOne({
-                where: { businessId, isActive: true },
-                order: { createdAt: 'DESC' },
-            });
-        }
-        if (!license) {
-            license = await this.licenseRepo.findOne({
-                where: { isActive: true },
-                order: { createdAt: 'DESC' },
-            });
-        }
-        if (!license) {
+        if (!businessId) {
             return {
                 isLicensed: false,
                 status: 'NOT_ACTIVATED',
                 isWarning: false,
                 warningLevel: 'NOT_ACTIVATED',
+                message: 'No active business selected. Select your business to verify license status.',
+            };
+        }
+        const license = await this.licenseRepo.findOne({
+            where: { businessId, isActive: true },
+            order: { createdAt: 'DESC' },
+        });
+        if (!license) {
+            return {
+                isLicensed: false,
+                status: 'NOT_ACTIVATED',
+                businessId,
+                isWarning: false,
+                warningLevel: 'NOT_ACTIVATED',
                 message: 'No license key activated. Please configure your license in Business Settings.',
+            };
+        }
+        const verified = (0, license_crypto_util_1.verifyLicenseKey)(license.licenseKey, this.getPublicKey());
+        if (!verified.valid || !verified.payload) {
+            return {
+                isLicensed: false,
+                status: 'NOT_ACTIVATED',
+                businessId,
+                isWarning: false,
+                warningLevel: 'NOT_ACTIVATED',
+                message: verified.error || 'Stored license signature is invalid. Please enter a valid license key.',
+            };
+        }
+        if (verified.payload.businessId !== businessId) {
+            return {
+                isLicensed: false,
+                status: 'NOT_ACTIVATED',
+                businessId,
+                isWarning: false,
+                warningLevel: 'NOT_ACTIVATED',
+                message: `License key belongs to "${verified.payload.businessName}" and cannot be used for this business.`,
             };
         }
         const now = new Date();
@@ -167,28 +219,28 @@ let LicensingService = LicensingService_1 = class LicensingService {
                 return {
                     isLicensed: false,
                     status: 'CLOCK_TAMPERED',
-                    licenseNumber: license.licenseNumber,
-                    businessId: license.businessId,
-                    businessName: license.businessName,
-                    expiresAt: license.expiresAt.toISOString(),
+                    licenseNumber: verified.payload.licenseNumber,
+                    businessId: verified.payload.businessId,
+                    businessName: verified.payload.businessName,
+                    expiresAt: verified.payload.expiresAt,
                     isWarning: true,
                     warningLevel: 'CLOCK_TAMPERED',
                     message: 'System clock tampering detected. The system date has been changed backward.',
                 };
             }
         }
-        const expiresAt = new Date(license.expiresAt);
+        const expiresAt = new Date(verified.payload.expiresAt);
         const msRemaining = expiresAt.getTime() - now.getTime();
         const daysRemaining = Math.ceil(msRemaining / (1000 * 60 * 60 * 24));
         if (daysRemaining <= 0) {
             return {
                 isLicensed: false,
                 status: 'EXPIRED',
-                licenseNumber: license.licenseNumber,
-                businessId: license.businessId,
-                businessName: license.businessName,
-                issuedAt: license.issuedAt.toISOString(),
-                expiresAt: license.expiresAt.toISOString(),
+                licenseNumber: verified.payload.licenseNumber,
+                businessId: verified.payload.businessId,
+                businessName: verified.payload.businessName,
+                issuedAt: verified.payload.issuedAt,
+                expiresAt: verified.payload.expiresAt,
                 daysRemaining: 0,
                 isWarning: true,
                 warningLevel: 'EXPIRED',
@@ -216,11 +268,11 @@ let LicensingService = LicensingService_1 = class LicensingService {
         return {
             isLicensed: true,
             status: 'ACTIVE',
-            licenseNumber: license.licenseNumber,
-            businessId: license.businessId,
-            businessName: license.businessName,
-            issuedAt: license.issuedAt.toISOString(),
-            expiresAt: license.expiresAt.toISOString(),
+            licenseNumber: verified.payload.licenseNumber,
+            businessId: verified.payload.businessId,
+            businessName: verified.payload.businessName,
+            issuedAt: verified.payload.issuedAt,
+            expiresAt: verified.payload.expiresAt,
             daysRemaining,
             isWarning,
             warningLevel,
@@ -228,6 +280,13 @@ let LicensingService = LicensingService_1 = class LicensingService {
         };
     }
     async activateLicense(licenseKey, businessId) {
+        if (!businessId) {
+            throw new common_1.BadRequestException('Please select an active business before activating a license key.');
+        }
+        const business = await this.businessRepo.findOne({ where: { id: businessId } });
+        if (!business) {
+            throw new common_1.NotFoundException(`Business with ID "${businessId}" not found`);
+        }
         const publicKey = this.getPublicKey();
         const verification = (0, license_crypto_util_1.verifyLicenseKey)(licenseKey, publicKey);
         if (!verification.valid || !verification.payload) {
@@ -239,10 +298,10 @@ let LicensingService = LicensingService_1 = class LicensingService {
         if (expiresAt <= now) {
             throw new common_1.BadRequestException('This license key has already expired');
         }
-        if (businessId && payload.businessId !== businessId) {
-            throw new common_1.BadRequestException(`License key was issued for business "${payload.businessName}" (${payload.businessId}), but current business is ${businessId}`);
+        if (payload.businessId !== businessId) {
+            throw new common_1.BadRequestException(`License key was issued for "${payload.businessName}" (${payload.businessId}) and cannot be used for "${business.name}" (${businessId}).`);
         }
-        const targetBusinessId = businessId || payload.businessId;
+        const targetBusinessId = businessId;
         const latestExisting = await this.licenseRepo.findOne({
             where: { businessId: targetBusinessId },
             order: { lastVerifiedAt: 'DESC' },
@@ -258,6 +317,9 @@ let LicensingService = LicensingService_1 = class LicensingService {
         let record = await this.licenseRepo.findOne({
             where: { licenseNumber: payload.licenseNumber },
         });
+        if (record && record.businessId !== targetBusinessId) {
+            throw new common_1.BadRequestException('This license key is already assigned to another business.');
+        }
         if (record) {
             record.licenseKey = licenseKey;
             record.businessId = targetBusinessId;
@@ -288,8 +350,7 @@ let LicensingService = LicensingService_1 = class LicensingService {
             });
         }
         await this.licenseRepo.save(record);
-        const business = await this.businessRepo.findOne({ where: { id: targetBusinessId } });
-        if (business && !business.isActive) {
+        if (!business.isActive) {
             business.isActive = true;
             if (!business.activatedAt) {
                 business.activatedAt = now;

@@ -214,6 +214,9 @@ let AuthService = class AuthService {
         return this.login(fullUser);
     }
     async bootstrapSuperAdmin(dto) {
+        if (process.env.DEPLOYMENT_MODE === 'self-hosted') {
+            throw new common_1.ForbiddenException('Super Admin bootstrap is disabled on self-hosted store installations.');
+        }
         const superAdminCount = await this.usersService.countSuperAdmins();
         const validSecret = process.env.ADMIN_BOOTSTRAP_SECRET;
         if (superAdminCount > 0) {

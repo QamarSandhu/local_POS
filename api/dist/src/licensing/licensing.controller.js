@@ -42,7 +42,10 @@ let LicensingController = class LicensingController {
         if (!body?.licenseKey) {
             throw new common_1.BadRequestException('License key is required');
         }
-        const businessId = req.user?.activeBusinessId;
+        const businessId = req.user?.activeBusinessId || body.businessId;
+        if (!businessId) {
+            throw new common_1.BadRequestException('Please select an active business before activating a license key.');
+        }
         return this.licensingService.activateLicense(body.licenseKey, businessId);
     }
     async getAdminLicenses(req, businessId) {
@@ -51,10 +54,16 @@ let LicensingController = class LicensingController {
     }
     async generateLicense(req, body) {
         this.checkPlatformAccess(req);
+        if (this.licensingService.isSelfHosted()) {
+            throw new common_1.ForbiddenException('License generation is disabled in self-hosted installations.');
+        }
         return this.licensingService.generateLicense(body);
     }
     async renewLicense(req, id, body) {
         this.checkPlatformAccess(req);
+        if (this.licensingService.isSelfHosted()) {
+            throw new common_1.ForbiddenException('License renewal signing is disabled in self-hosted installations.');
+        }
         return this.licensingService.renewLicense(id, body);
     }
     async getAdminPayments(req, businessId) {

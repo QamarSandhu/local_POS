@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Let's Buy It - Windows Automated Fresh Installation Script (install.ps1)
 # Fully automated setup for Windows 10, Windows 11, and Windows Server (64-bit)
 # ==============================================================================
@@ -425,7 +425,7 @@ STORAGE_DRIVER=local
 LOCAL_STORAGE_PATH=$localStoragePath
 
 # Public Cryptographic License Verification Key (Ed25519)
-LICENSE_PUBLIC_KEY=MCowBQYDK2VwAyEAPjb2nTgSU0g8/mouPBSpxNpyCBy1u1sw2hnM90KebnM=
+LICENSE_PUBLIC_KEY=MCowBQYDK2VwAyEAXnRcXQWXJSbcCN2gAGC+gxJZ87P6uNXRQfm8GRM0mhU=
 "@
 
 # Write to root .env, config/.env, and config/.env.backup for future use

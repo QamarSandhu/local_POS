@@ -28,6 +28,7 @@ export declare class LicensingService {
     getPrivateKey(): string;
     generateLicense(dto: {
         businessId: string;
+        businessName?: string;
         durationMonths?: number;
         expiresAt?: string;
         notes?: string;
